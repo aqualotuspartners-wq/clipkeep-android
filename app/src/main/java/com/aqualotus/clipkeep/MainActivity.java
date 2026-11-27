@@ -164,25 +164,45 @@ public class MainActivity extends Activity {
         bannerSlot.setVisibility(View.GONE);
         bannerSlot.setPadding(0, dp(24), 0, dp(24));
         add(body, bannerSlot, 14);
-        privacy = button("Ad privacy options", false, v -> {
+        privacy = button("Privacy options", false, v ->
             UserMessagingPlatform.showPrivacyOptionsForm(this, error -> {
                 clearBanner();
                 rewarded = null;
+                updatePrivacyOptions();
                 if (consent.canRequestAds()) startAds();
                 render();
-            });
-        });
+            }));
         add(body, privacy, 0);
         privacy.setVisibility(View.GONE);
         render();
+        requestConsent();
+    }
 
+    private void requestConsent() {
         consent = UserMessagingPlatform.getConsentInformation(this);
-        consent.requestConsentInfoUpdate(this, new ConsentRequestParameters.Builder().build(),
-            () -> UserMessagingPlatform.loadAndShowConsentFormIfRequired(this, error -> {
-                privacy.setVisibility(consent.getPrivacyOptionsRequirementStatus()
-                    == ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED ? View.VISIBLE : View.GONE);
-                if (consent.canRequestAds()) startAds();
-            }), error -> { if (consent.canRequestAds()) startAds(); });
+        ConsentRequestParameters.Builder params = new ConsentRequestParameters.Builder();
+        if (BuildConfig.DEBUG) {
+            params.setConsentDebugSettings(new ConsentDebugSettings.Builder(this)
+                .setDebugGeography(ConsentDebugSettings.DebugGeography.DEBUG_GEOGRAPHY_EEA)
+                .build());
+        }
+        consent.requestConsentInfoUpdate(this, params.build(),
+            () -> UserMessagingPlatform.loadAndShowConsentFormIfRequired(this, error -> onConsentReady()),
+            error -> onConsentReady());
+        // Consent stored from a previous session can request ads before this update returns.
+        if (consent.canRequestAds()) startAds();
+        updatePrivacyOptions();
+    }
+
+    private void onConsentReady() {
+        if (isDestroyed()) return;
+        updatePrivacyOptions();
+        if (consent.canRequestAds()) startAds();
+    }
+
+    private void updatePrivacyOptions() {
+        privacy.setVisibility(consent.getPrivacyOptionsRequirementStatus()
+            == ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED ? View.VISIBLE : View.GONE);
     }
 
     private int dp(int value) {
